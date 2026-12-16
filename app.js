@@ -9,7 +9,8 @@ const ALLOWED_HOSTS = ['hsuanliu301-droid.github.io', 'localhost', '127.0.0.1'];
 let sessionState = {
   isUnlocked: false,
   chartData: null,
-  messages: []
+  messages: [],
+  activeModel: null // 自動偵測並快取當次可用的模型名稱
 };
 
 // 2. 通行密碼驗證邏輯（密碼：4790）
@@ -104,31 +105,29 @@ document.getElementById('calcBtn').addEventListener('click', () => {
   document.getElementById('chatSection').style.display = 'block';
 });
 
-// 5. 呼叫 Gemini API 輔助函式（支援模型自動容錯備援）
-async function callGeminiWithFallback(apiKey, payload) {
-  const candidateModels = ['gemini-2.0-flash', 'gemini-2.5-flash-lite', 'gemini-1.5-flash'];
-  let lastError = null;
+// 5. 自動向 Google 查詢此金鑰目前真正可用的模型清單（ListModels）
+async function resolveAvailableModel(apiKey) {
+  if (sessionState.activeModel) return sessionState.activeModel;
 
-  for (const model of candidateModels) {
-    const response = await fetch(`https://generativelanguage.googleapis.com/v1beta/models/${model}:generateContent?key=${apiKey}`, {
-      method: 'POST',
-      headers: { 'Content-Type': 'application/json' },
-      body: JSON.stringify(payload)
-    });
+  const listRes = await fetch(`https://generativelanguage.googleapis.com/v1beta/models?key=${apiKey}`);
+  const listData = await listRes.json();
 
-    const data = await response.json();
-    if (!data.error) {
-      return data;
-    }
-
-    lastError = data.error;
-    // 若非 404（例如金鑰格式無效 400 或權限不足 403），直接中止嘗試並回報真實錯誤
-    if (data.error.code !== 404) {
-      break;
-    }
+  if (listData.error) {
+    throw new Error(`無法取得模型清單 (${listData.error.code})：${listData.error.message}`);
   }
 
-  return { error: lastError };
+  const validModels = (listData.models || []).filter(m =>
+    m.supportedGenerationMethods && m.supportedGenerationMethods.includes('generateContent')
+  );
+
+  if (validModels.length === 0) {
+    throw new Error('此金鑰目前沒有任何支援 generateContent 的可用模型，請確認 Google AI Studio 金鑰權限。');
+  }
+
+  // 優先挑選名稱包含 flash 的最新穩定模型，否則取清單第一個可用模型
+  const preferred = validModels.find(m => m.name.includes('flash')) || validModels[0];
+  sessionState.activeModel = preferred.name; // 格式通常為 "models/gemini-..."
+  return sessionState.activeModel;
 }
 
 // 6. 發送問題給 Gemini API 進行即時推理
@@ -153,17 +152,26 @@ async function sendAnalysisRequest() {
   sessionState.messages.push({ role: 'user', parts: [{ text: contextPayload }] });
 
   try {
-    const data = await callGeminiWithFallback(getApiKey(), {
-      system_instruction: { parts: [{ text: SYSTEM_RULES }] },
-      contents: sessionState.messages
+    const apiKey = getApiKey();
+    // 動態解析並取得目前金鑰真正支援的模型名稱
+    const modelPath = await resolveAvailableModel(apiKey);
+
+    const response = await fetch(`https://generativelanguage.googleapis.com/v1beta/${modelPath}:generateContent?key=${apiKey}`, {
+      method: 'POST',
+      headers: { 'Content-Type': 'application/json' },
+      body: JSON.stringify({
+        system_instruction: { parts: [{ text: SYSTEM_RULES }] },
+        contents: sessionState.messages
+      })
     });
 
+    const data = await response.json();
     if (data.error) {
-      appendMessage('ai', `API 錯誤 (${data.error.code})：${data.error.message}`);
+      appendMessage('ai', `API 錯誤 (${data.error.code}) [模型: ${modelPath}]：${data.error.message}`);
       return;
     }
 
-    const reply = data.candidates?.[0]?.content?.parts?.[0]?.text || 'API 回傳異常，請檢查金鑰格式或網域限制設定。';
+    const reply = data.candidates?.[0]?.content?.parts?.[0]?.text || 'API 回傳異常，請檢查金鑰格式。';
     sessionState.messages.push({ role: 'model', parts: [{ text: reply }] });
     appendMessage('ai', reply);
   } catch (err) {
