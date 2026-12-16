@@ -1,5 +1,5 @@
-// 0. 基礎安全設定：分段組合 API Key（防範簡易爬蟲關鍵字掃描）
-const KEY_PARTS = ['AQ.Ab8RN6JEOcCd', 'QQL6kO7iSIW19tl', 'RzDJ9QFQhpHOI9Fm4Ste3hg'];
+// 0. 基礎安全設定：請將剛在 Google AI Studio 產生的 AIzaSy 開頭金鑰拆成兩段填入下方引號內
+const KEY_PARTS = ['AIzaSy請在這裡貼上前半段', '請在這裡貼上後半段'];
 const getApiKey = () => KEY_PARTS.join('');
 
 // 允許連線的網域白名單（僅限你的 GitHub Pages 與本機測試）
@@ -10,7 +10,7 @@ let sessionState = {
   isUnlocked: false,
   chartData: null,
   messages: [],
-  activeModel: null // 自動偵測並快取當次可用的純文字模型名稱
+  activeModel: null
 };
 
 // 2. 通行密碼驗證邏輯（密碼：4790）
@@ -105,7 +105,7 @@ document.getElementById('calcBtn').addEventListener('click', () => {
   document.getElementById('chatSection').style.display = 'block';
 });
 
-// 5. 自動向 Google 查詢此金鑰目前真正可用的「純文字對話」模型（ListModels）
+// 5. 自動查詢可用純文字模型（徹底排除 tts / image / computer-use / robotics）
 async function resolveAvailableModel(apiKey) {
   if (sessionState.activeModel) return sessionState.activeModel;
 
@@ -116,21 +116,20 @@ async function resolveAvailableModel(apiKey) {
     throw new Error(`無法取得模型清單 (${listData.error.code})：${listData.error.message}`);
   }
 
-  // 過濾出支援 generateContent，且排除語音(tts)、生圖(image)、電腦控制(computer-use)、機器人(robotics)等專用模型
+  const allModels = (listData.models || []).map(m => m.name);
   const textModels = (listData.models || []).filter(m =>
     m.supportedGenerationMethods &&
     m.supportedGenerationMethods.includes('generateContent') &&
-    !m.name.includes('tts') &&
-    !m.name.includes('image') &&
-    !m.name.includes('computer-use') &&
-    !m.name.includes('robotics')
+    !m.name.toLowerCase().includes('tts') &&
+    !m.name.toLowerCase().includes('image') &&
+    !m.name.toLowerCase().includes('computer-use') &&
+    !m.name.toLowerCase().includes('robotics')
   );
 
   if (textModels.length === 0) {
-    throw new Error('此金鑰目前沒有可用的文字對話模型，請確認 Google AI Studio 金鑰權限。');
+    throw new Error(`找不到可用純文字模型。此金鑰回傳的全部模型為：${allModels.join(', ') || '空清單'}`);
   }
 
-  // 優先挑選標準文字對話模型（依序尋找 3.5-flash-lite、3-flash、2.5-flash、flash、pro）
   const preferred =
     textModels.find(m => m.name.includes('3.5-flash-lite')) ||
     textModels.find(m => m.name.includes('3-flash')) ||
@@ -147,7 +146,6 @@ async function resolveAvailableModel(apiKey) {
 async function sendAnalysisRequest() {
   if (!sessionState.isUnlocked) return alert('未通過密碼驗證');
 
-  // 前端連線來源檢查：若非指定網域則阻擋發送
   const currentHost = window.location.hostname;
   if (currentHost && !ALLOWED_HOSTS.includes(currentHost)) {
     appendMessage('ai', `安全攔截：未授權的來源網域 (${currentHost})，已拒絕發送 API 請求。`);
@@ -166,7 +164,6 @@ async function sendAnalysisRequest() {
 
   try {
     const apiKey = getApiKey();
-    // 動態解析並取得目前金鑰真正支援的純文字對話模型名稱
     const modelPath = await resolveAvailableModel(apiKey);
 
     const response = await fetch(`https://generativelanguage.googleapis.com/v1beta/${modelPath}:generateContent?key=${apiKey}`, {
@@ -200,7 +197,7 @@ document.getElementById('userPrompt').addEventListener('keydown', (e) => {
   }
 });
 
-// 7. 清空重置按鈕（直接重新整理頁面，確保記憶體 100% 歸零並重新上鎖）
+// 7. 清空重置按鈕
 document.getElementById('resetBtn').addEventListener('click', () => {
   location.reload();
 });
