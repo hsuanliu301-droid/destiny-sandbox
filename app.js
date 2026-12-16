@@ -10,7 +10,7 @@ let sessionState = {
   isUnlocked: false,
   chartData: null,
   messages: [],
-  activeModel: null // 自動偵測並快取當次可用的模型名稱
+  activeModel: null // 自動偵測並快取當次可用的純文字模型名稱
 };
 
 // 2. 通行密碼驗證邏輯（密碼：4790）
@@ -105,7 +105,44 @@ document.getElementById('calcBtn').addEventListener('click', () => {
   document.getElementById('chatSection').style.display = 'block';
 });
 
-// 6. 發送問題給 Gemini API 進行即時推理
+// 5. 自動向 Google 查詢此金鑰目前真正可用的「純文字對話」模型（ListModels）
+async function resolveAvailableModel(apiKey) {
+  if (sessionState.activeModel) return sessionState.activeModel;
+
+  const listRes = await fetch(`https://generativelanguage.googleapis.com/v1beta/models?key=${apiKey}`);
+  const listData = await listRes.json();
+
+  if (listData.error) {
+    throw new Error(`無法取得模型清單 (${listData.error.code})：${listData.error.message}`);
+  }
+
+  // 過濾出支援 generateContent，且排除語音(tts)、生圖(image)、電腦控制(computer-use)、機器人(robotics)等專用模型
+  const textModels = (listData.models || []).filter(m =>
+    m.supportedGenerationMethods &&
+    m.supportedGenerationMethods.includes('generateContent') &&
+    !m.name.includes('tts') &&
+    !m.name.includes('image') &&
+    !m.name.includes('computer-use') &&
+    !m.name.includes('robotics')
+  );
+
+  if (textModels.length === 0) {
+    throw new Error('此金鑰目前沒有可用的文字對話模型，請確認 Google AI Studio 金鑰權限。');
+  }
+
+  // 優先挑選標準文字對話模型（依序尋找 3.5-flash-lite、3-flash、2.5-flash、flash、pro）
+  const preferred =
+    textModels.find(m => m.name.includes('3.5-flash-lite')) ||
+    textModels.find(m => m.name.includes('3-flash')) ||
+    textModels.find(m => m.name.includes('2.5-flash')) ||
+    textModels.find(m => m.name.includes('flash')) ||
+    textModels.find(m => m.name.includes('pro')) ||
+    textModels[0];
+
+  sessionState.activeModel = preferred.name;
+  return sessionState.activeModel;
+}
+
 // 6. 發送問題給 Gemini API 進行即時推理
 async function sendAnalysisRequest() {
   if (!sessionState.isUnlocked) return alert('未通過密碼驗證');
@@ -129,7 +166,7 @@ async function sendAnalysisRequest() {
 
   try {
     const apiKey = getApiKey();
-    // 動態解析並取得目前金鑰真正支援的模型名稱
+    // 動態解析並取得目前金鑰真正支援的純文字對話模型名稱
     const modelPath = await resolveAvailableModel(apiKey);
 
     const response = await fetch(`https://generativelanguage.googleapis.com/v1beta/${modelPath}:generateContent?key=${apiKey}`, {
@@ -149,7 +186,7 @@ async function sendAnalysisRequest() {
 
     const reply = data.candidates?.[0]?.content?.parts?.[0]?.text || 'API 回傳異常，請檢查金鑰格式。';
     sessionState.messages.push({ role: 'model', parts: [{ text: reply }] });
-    appendMessage('ai', reply);
+    appendMessage('ai', `[連線模型：${modelPath.replace('models/', '')}]\n\n${reply}`);
   } catch (err) {
     appendMessage('ai', `連線錯誤：${err.message}`);
   }
