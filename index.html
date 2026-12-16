@@ -1,8 +1,9 @@
 <!DOCTYPE html>
-<html lang="zh-TW">
+<html lang="zh-TW" translate="no">
 <head>
   <meta charset="UTF-8" />
   <meta name="viewport" content="width=device-width, initial-scale=1.0" />
+  <meta name="google" content="notranslate" />
   <title>多命理集合架構・無狀態分析沙盒</title>
   <link rel="stylesheet" href="style.css" />
   <!-- 引入開源排盤核心套件 -->
@@ -16,7 +17,7 @@
     <div class="lock-box">
       <h2>系統存取驗證</h2>
       <p>請輸入通行密碼以啟動無狀態分析沙盒</p>
-      <input type="password" id="passcodeInput" placeholder="輸入密碼" maxlength="8" />
+      <input type="password" id="passcodeInput" placeholder="輸入密碼" maxlength="8" autocomplete="off" />
       <button id="unlockBtn" type="button">解鎖進入</button>
       <p id="lockError" class="error-text" style="display:none;">密碼錯誤，請重新輸入</p>
     </div>
@@ -36,7 +37,7 @@
         <option value="female">生理女（影響大運順逆）</option>
         <option value="male">生理男（影響大運順逆）</option>
       </select>
-      <input type="text" id="birthCity" placeholder="出生地點（如：台北 25.03, 121.56）" value="台北" />
+      <input type="text" id="birthCity" placeholder="出生地點（如：台北 25.03, 121.56）" value="台北" autocomplete="off" spellcheck="false" />
       <button id="calcBtn" type="button">產生底盤數據</button>
     </section>
 
@@ -47,7 +48,7 @@
     <section id="chatSection" style="display:none;">
       <div id="chatLog"></div>
       <div class="input-row">
-        <input type="text" id="userPrompt" placeholder="輸入問題（例如：分析 2024年9月 與 2026年9月 的轉折）" />
+        <input type="text" id="userPrompt" placeholder="輸入問題（例如：分析 2024年9月 與 2026年9月 的轉折）" autocomplete="off" spellcheck="false" />
         <button id="sendBtn" type="button">發送分析</button>
       </div>
     </section>
