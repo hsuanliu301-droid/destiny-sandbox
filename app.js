@@ -104,7 +104,34 @@ document.getElementById('calcBtn').addEventListener('click', () => {
   document.getElementById('chatSection').style.display = 'block';
 });
 
-// 5. 發送問題給 Gemini API 進行即時推理（已更新為 gemini-3.5-flash-lite 並含網域檢查）
+// 5. 呼叫 Gemini API 輔助函式（支援模型自動容錯備援）
+async function callGeminiWithFallback(apiKey, payload) {
+  const candidateModels = ['gemini-2.0-flash', 'gemini-2.5-flash-lite', 'gemini-1.5-flash'];
+  let lastError = null;
+
+  for (const model of candidateModels) {
+    const response = await fetch(`https://generativelanguage.googleapis.com/v1beta/models/${model}:generateContent?key=${apiKey}`, {
+      method: 'POST',
+      headers: { 'Content-Type': 'application/json' },
+      body: JSON.stringify(payload)
+    });
+
+    const data = await response.json();
+    if (!data.error) {
+      return data;
+    }
+
+    lastError = data.error;
+    // 若非 404（例如金鑰格式無效 400 或權限不足 403），直接中止嘗試並回報真實錯誤
+    if (data.error.code !== 404) {
+      break;
+    }
+  }
+
+  return { error: lastError };
+}
+
+// 6. 發送問題給 Gemini API 進行即時推理
 async function sendAnalysisRequest() {
   if (!sessionState.isUnlocked) return alert('未通過密碼驗證');
 
@@ -126,16 +153,11 @@ async function sendAnalysisRequest() {
   sessionState.messages.push({ role: 'user', parts: [{ text: contextPayload }] });
 
   try {
-    const response = await fetch(`https://generativelanguage.googleapis.com/v1beta/models/gemini-3.5-flash-lite:generateContent?key=${getApiKey()}`, {
-      method: 'POST',
-      headers: { 'Content-Type': 'application/json' },
-      body: JSON.stringify({
-        system_instruction: { parts: [{ text: SYSTEM_RULES }] },
-        contents: sessionState.messages
-      })
+    const data = await callGeminiWithFallback(getApiKey(), {
+      system_instruction: { parts: [{ text: SYSTEM_RULES }] },
+      contents: sessionState.messages
     });
 
-    const data = await response.json();
     if (data.error) {
       appendMessage('ai', `API 錯誤 (${data.error.code})：${data.error.message}`);
       return;
@@ -157,7 +179,7 @@ document.getElementById('userPrompt').addEventListener('keydown', (e) => {
   }
 });
 
-// 6. 清空重置按鈕（直接重新整理頁面，確保記憶體 100% 歸零並重新上鎖）
+// 7. 清空重置按鈕（直接重新整理頁面，確保記憶體 100% 歸零並重新上鎖）
 document.getElementById('resetBtn').addEventListener('click', () => {
   location.reload();
 });
