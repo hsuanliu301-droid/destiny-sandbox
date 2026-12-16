@@ -29,8 +29,11 @@ function checkPasscode() {
 }
 
 document.getElementById('unlockBtn').addEventListener('click', checkPasscode);
-document.getElementById('passcodeInput').addEventListener('keypress', (e) => {
-  if (e.key === 'Enter') checkPasscode();
+document.getElementById('passcodeInput').addEventListener('keydown', (e) => {
+  if (e.key === 'Enter' && !e.isComposing) {
+    e.preventDefault();
+    checkPasscode();
+  }
 });
 
 // 3. 系統合參規則（嚴格無記憶隔離模式）
@@ -101,7 +104,7 @@ document.getElementById('calcBtn').addEventListener('click', () => {
   document.getElementById('chatSection').style.display = 'block';
 });
 
-// 5. 發送問題給 Gemini API 進行即時推理（含網域來源檢查）
+// 5. 發送問題給 Gemini API 進行即時推理（已更新為 gemini-3.5-flash-lite 並含網域檢查）
 async function sendAnalysisRequest() {
   if (!sessionState.isUnlocked) return alert('未通過密碼驗證');
 
@@ -112,11 +115,12 @@ async function sendAnalysisRequest() {
     return;
   }
 
-  const promptText = document.getElementById('userPrompt').value.trim();
+  const promptInput = document.getElementById('userPrompt');
+  const promptText = promptInput.value.trim();
   if (!promptText || !sessionState.chartData) return alert('請確認已產生底盤數據並輸入問題');
 
   appendMessage('user', promptText);
-  document.getElementById('userPrompt').value = '';
+  promptInput.value = '';
 
   const contextPayload = `【當前測試樣本排盤數據】：\n${JSON.stringify(sessionState.chartData)}\n\n【使用者問題】：${promptText}`;
   sessionState.messages.push({ role: 'user', parts: [{ text: contextPayload }] });
@@ -146,8 +150,11 @@ async function sendAnalysisRequest() {
 }
 
 document.getElementById('sendBtn').addEventListener('click', sendAnalysisRequest);
-document.getElementById('userPrompt').addEventListener('keypress', (e) => {
-  if (e.key === 'Enter') sendAnalysisRequest();
+document.getElementById('userPrompt').addEventListener('keydown', (e) => {
+  if (e.key === 'Enter' && !e.isComposing) {
+    e.preventDefault();
+    sendAnalysisRequest();
+  }
 });
 
 // 6. 清空重置按鈕（直接重新整理頁面，確保記憶體 100% 歸零並重新上鎖）
