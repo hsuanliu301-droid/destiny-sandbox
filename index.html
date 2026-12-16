@@ -11,34 +11,47 @@
   <script src="https://cdn.jsdelivr.net/npm/astronomy-engine/astronomy.browser.min.js"></script>
 </head>
 <body>
-  <header>
-    <h1>多命理集合架構沙盒（無狀態模式）</h1>
-    <button id="resetBtn" type="button">清空重置（刷新歸零）</button>
-  </header>
-
-  <section id="setupPanel">
-    <input type="password" id="apiKeyInput" placeholder="輸入你的 Gemini API Key（僅存於當前記憶體）" />
-    <input type="date" id="birthDate" value="2000-01-01" />
-    <input type="time" id="birthTime" value="12:00" />
-    <select id="gender">
-      <option value="female">生理女（影響大運順逆）</option>
-      <option value="male">生理男（影響大運順逆）</option>
-    </select>
-    <input type="text" id="birthCity" placeholder="出生地點（如：台北 25.03, 121.56）" value="台北" />
-    <button id="calcBtn" type="button">產生底盤數據</button>
-  </section>
-
-  <!-- 顯示程式算出的精準底盤摘要 -->
-  <section id="chartSummary" style="display:none;"></section>
-
-  <!-- 無狀態即時對話區 -->
-  <section id="chatSection" style="display:none;">
-    <div id="chatLog"></div>
-    <div class="input-row">
-      <input type="text" id="userPrompt" placeholder="輸入問題（例如：分析 2024年9月 與 2026年9月 的轉折）" />
-      <button id="sendBtn" type="button">發送分析</button>
+  <!-- 前置通行密碼鎖（僅存於當前記憶體，刷新後需重新驗證） -->
+  <div id="lockScreen">
+    <div class="lock-box">
+      <h2>系統存取驗證</h2>
+      <p>請輸入通行密碼以啟動無狀態分析沙盒</p>
+      <input type="password" id="passcodeInput" placeholder="輸入密碼" maxlength="8" />
+      <button id="unlockBtn" type="button">解鎖進入</button>
+      <p id="lockError" class="error-text" style="display:none;">密碼錯誤，請重新輸入</p>
     </div>
-  </section>
+  </div>
+
+  <!-- 主應用程式介面（解鎖後才顯示） -->
+  <main id="appContainer" style="display:none;">
+    <header>
+      <h1>多命理集合架構沙盒（無狀態模式）</h1>
+      <button id="resetBtn" type="button">清空重置（刷新歸零）</button>
+    </header>
+
+    <section id="setupPanel">
+      <input type="date" id="birthDate" value="2000-01-01" />
+      <input type="time" id="birthTime" value="12:00" />
+      <select id="gender">
+        <option value="female">生理女（影響大運順逆）</option>
+        <option value="male">生理男（影響大運順逆）</option>
+      </select>
+      <input type="text" id="birthCity" placeholder="出生地點（如：台北 25.03, 121.56）" value="台北" />
+      <button id="calcBtn" type="button">產生底盤數據</button>
+    </section>
+
+    <!-- 顯示程式算出的精準底盤摘要 -->
+    <section id="chartSummary" style="display:none;"></section>
+
+    <!-- 無狀態即時對話區 -->
+    <section id="chatSection" style="display:none;">
+      <div id="chatLog"></div>
+      <div class="input-row">
+        <input type="text" id="userPrompt" placeholder="輸入問題（例如：分析 2024年9月 與 2026年9月 的轉折）" />
+        <button id="sendBtn" type="button">發送分析</button>
+      </div>
+    </section>
+  </main>
 
   <script src="app.js"></script>
 </body>
