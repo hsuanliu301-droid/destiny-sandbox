@@ -105,31 +105,7 @@ document.getElementById('calcBtn').addEventListener('click', () => {
   document.getElementById('chatSection').style.display = 'block';
 });
 
-// 5. 自動向 Google 查詢此金鑰目前真正可用的模型清單（ListModels）
-async function resolveAvailableModel(apiKey) {
-  if (sessionState.activeModel) return sessionState.activeModel;
-
-  const listRes = await fetch(`https://generativelanguage.googleapis.com/v1beta/models?key=${apiKey}`);
-  const listData = await listRes.json();
-
-  if (listData.error) {
-    throw new Error(`無法取得模型清單 (${listData.error.code})：${listData.error.message}`);
-  }
-
-  const validModels = (listData.models || []).filter(m =>
-    m.supportedGenerationMethods && m.supportedGenerationMethods.includes('generateContent')
-  );
-
-  if (validModels.length === 0) {
-    throw new Error('此金鑰目前沒有任何支援 generateContent 的可用模型，請確認 Google AI Studio 金鑰權限。');
-  }
-
-  // 優先挑選名稱包含 flash 的最新穩定模型，否則取清單第一個可用模型
-  const preferred = validModels.find(m => m.name.includes('flash')) || validModels[0];
-  sessionState.activeModel = preferred.name; // 格式通常為 "models/gemini-..."
-  return sessionState.activeModel;
-}
-
+// 6. 發送問題給 Gemini API 進行即時推理
 // 6. 發送問題給 Gemini API 進行即時推理
 async function sendAnalysisRequest() {
   if (!sessionState.isUnlocked) return alert('未通過密碼驗證');
