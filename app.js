@@ -37,10 +37,11 @@ document.getElementById('passcodeInput').addEventListener('keydown', (e) => {
   }
 });
 
-// 3. 系統合參規則（嚴格無記憶隔離模式）
+// 3. 系統合參規則（嚴格無記憶隔離模式 ＋ 嚴格時間基準）
 const SYSTEM_RULES = `
 你是一個嚴格隔離的多命理集合架構分析引擎。
 你必須完全忽略任何外部記憶或預設假設，僅根據本次傳入的【排盤 JSON 數據】進行客觀推演。
+所有時間判斷（包含「現在、近期、今年、明年、過去/未來、流年、流月、流日」）必須嚴格以使用者訊息中提供的【系統當下精準時間（台灣 UTC+8）】與【當下干支】為唯一基準，不可自行推估或使用舊年份。
 分析時請依循以下四層架構進行交叉驗證：
 - L1 八字（氣候能量與抗壓體質）：分析日主強弱、五行生剋、十神互動與大運流年順逆。
 - L2 紫微斗數（空間領域與事件觸發）：定位十二宮位、主星特質與大限/流年四化（祿權科忌）。
@@ -142,7 +143,7 @@ async function resolveAvailableModel(apiKey) {
   return sessionState.activeModel;
 }
 
-// 6. 發送問題給 Gemini API 進行即時推理
+// 6. 發送問題給 Gemini API 進行即時推理（自動注入當下精準時間與干支）
 async function sendAnalysisRequest() {
   if (!sessionState.isUnlocked) return alert('未通過密碼驗證');
 
@@ -159,7 +160,33 @@ async function sendAnalysisRequest() {
   appendMessage('user', promptText);
   promptInput.value = '';
 
-  const contextPayload = `【當前測試樣本排盤數據】：\n${JSON.stringify(sessionState.chartData)}\n\n【使用者問題】：${promptText}`;
+  // 動態抓取當下精準的台灣時間（Asia/Taipei）
+  const now = new Date();
+  const currentTimeStr = now.toLocaleString('zh-TW', {
+    timeZone: 'Asia/Taipei',
+    hour12: false,
+    year: 'numeric',
+    month: '2-digit',
+    day: '2-digit',
+    hour: '2-digit',
+    minute: '2-digit',
+    second: '2-digit'
+  });
+
+  // 同時用 lunar-javascript 算出當下的干支，避免模型自行推算錯誤
+  const todaySolar = Solar.fromDate(now);
+  const todayLunar = todaySolar.getLunar();
+  const todayBazi = `${todayLunar.getYearInGanZhi()}年 ${todayLunar.getMonthInGanZhi()}月 ${todayLunar.getDayInGanZhi()}日`;
+
+  const contextPayload = `【系統當下精準時間（台灣 UTC+8）】：${currentTimeStr}（當下干支：${todayBazi}）
+※ 請嚴格以上述當下時間作為所有「現在、近期、今年、明年、過去/未來」的時間基準。
+
+【當前測試樣本排盤數據】：
+${JSON.stringify(sessionState.chartData)}
+
+【使用者問題】：
+${promptText}`;
+
   sessionState.messages.push({ role: 'user', parts: [{ text: contextPayload }] });
 
   try {
